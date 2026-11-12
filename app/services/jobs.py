@@ -1206,6 +1206,47 @@ def still_body(png: bytes, joints: list[dict] | None, box: tuple[int, int, int, 
         return None
 
 
+def still_head(png: bytes, joints: list[dict] | None, box: tuple[int, int, int, int] | None) -> dict | None:
+    """머리 관절이 있는 옆모습 형태(지느러미형 · 사슬형 · 날개형)의 입 · 머리 꼭대기 · 등 자리 — still_body 와 같은 모양 (11/12).
+
+    화면은 기쁨 별 · 기호를 그림 맨 윗선에 걸어, 꼬리가 머리보다 높은 물고기는 별이 머리에서 한참 위(꼬리 높이)에 떴다
+    (사용자 「머리 기준 별 연출은 더 정확한 위치에」). 머리 관절 둘레 세로 띠에서 그림의 맨 윗줄 = 머리 꼭대기,
+    머리 쪽으로 가장 멀리 나간 끝 = 입, 머리와 꼬리(몸통) 사이 윗선 = 등. 못 재면 None"""
+    if not joints or not box or box[2] <= box[0] or box[3] <= box[1]:
+        return None
+    j = {p.get("name"): (float(p["x"]) - box[0], float(p["y"]) - box[1]) for p in joints}
+    back = j.get("tail") or j.get("body")
+    if "head" not in j or back is None:
+        return None
+    try:
+        from PIL import Image
+
+        im = Image.open(io.BytesIO(png))
+        im.load()
+        if im.mode not in ("RGBA", "LA"):
+            return None
+        a = im.getchannel("A").point(lambda v: 255 if v > 24 else 0)
+        w, h = a.size
+        hx, hy = j["head"]
+        right = hx > back[0]
+        band = max(3, int(w * 0.05))
+        col = a.crop((max(0, int(hx) - band), 0, min(w, int(hx) + band + 1), h)).getbbox()
+        if not col:
+            return None
+        top = col[1]
+        # 입: 머리 높이 줄에서 머리 쪽으로 가장 먼 점
+        row = a.crop((0, max(0, int(hy) - 2), w, min(h, int(hy) + 3))).getbbox()
+        mx = (row[2] - 1 if right else row[0]) if row else hx
+        bx = (hx + back[0]) / 2
+        bcol = a.crop((max(0, int(bx) - 2), 0, min(w, int(bx) + 3), h)).getbbox()
+        by = bcol[1] if bcol else hy
+        fr = lambda x, y: [round(min(1.0, max(0.0, x / w)), 3), round(min(1.0, max(0.0, y / h)), 3)]  # noqa: E731
+        return {"mouth": fr(mx, hy), "head": fr(hx, top), "back": fr(bx, by)}
+    except Exception:  # noqa: BLE001
+        log.exception("옆모습 머리 자리 재기 실패")
+        return None
+
+
 def read_still_body(storage, still_path: str | None) -> dict | None:
     """저장해 둔 4족형 입 · 머리 · 등 자리. 없으면 None (사람 · 예전 이야기, 화면이 어림한다)"""
     if not still_path:
@@ -1240,7 +1281,8 @@ def copy_still(story: Story, character: Character, storage) -> str | None:
         png, box = trim_still_box(storage.read(character.cutout_blob_path))
         path = storage.save(f"results/{story.id}/still.png", png)
         hands = still_hands(current_joints(character), box)
-        body = still_body(png, current_joints(character), box) if character.form == "quadruped" else None
+        body = (still_body(png, current_joints(character), box) if character.form == "quadruped"
+                else still_head(png, current_joints(character), box) if character.form in ("finned", "chain", "winged") else None)
         if hands or body:
             storage.save(still_meta_path(path), json.dumps({"hands": hands, "body": body}).encode())
         return path
