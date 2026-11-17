@@ -618,6 +618,25 @@ S-11 「다 했어요」의 「책 제목」 · S-12 책장 · S-13 제목 바�
 
 ---
 
+### 2-18. `/api/v1/children` · `DELETE /api/v1/stories/{story_id}`, 아이 프로필 · 아이별 이야기 목록 · 이야기 지우기 (2026-11-17, 보호자 · 교사 계정 2단계)
+
+자료의 주인이 아이가 되었다 (1단계 마이그레이션 `e6f7a8b9c0d1`: `child_profiles` · `child_members`, `characters.child_profile_id`).
+그림을 올리면 계정의 기본 아이에게 붙고 그 계정은 보호자로 연결된다. 그 아이와 사용 중인 연결이 있는 어른이 그 아이의 그림 · 이야기를 본다.
+
+| 요청 | 응답 | 설명 |
+|---|---|---|
+| `GET /api/v1/children` | `200` `[{id, nickname, relation}]` | 내가 연결된 아이. relation: `guardian` · `teacher`. 그림을 올린 적 없으면 `[]` |
+| `GET /api/v1/children/{child_id}/stories?limit=30` | `200` 이야기 응답(2-6 과 같은 모양)의 배열, 새것부터 | 다 만든(`succeeded`) 이야기만. 연결이 없으면 `404 CHILD_NOT_FOUND`. 책장(S-12)이 기기 저장소 대신 이것을 본다 |
+| `DELETE /api/v1/stories/{story_id}` | `204` | 이야기와 음성 · 영상 파일을 지운다. 그림은 남는다. 남의 것이면 `404 STORY_NOT_FOUND`, 만드는 중이면 `409 STORY_BUSY` |
+| `POST /api/v1/characters` 에 `child_id` (form, 선택) | | 이 그림을 붙일 아이. 없으면 계정의 기본 아이. 연결이 없는 아이면 `404 CHILD_NOT_FOUND`. 교사 연결로 올리면 `context=school`, 보호자면 `home` |
+| `POST /api/v1/children/{child_id}/invitations` | `201` `{code, expires_at}` | 선생님 연결 코드 (보호자만, 아니면 404). 6자리 · 7일 · 한 번 |
+| `POST /api/v1/invitations/{code}/accept` | `200` `{id, nickname, relation, member_id}` | 코드를 넣은 계정을 그 아이와 교사로 연결. 잘못 · 만료 · 이미 쓴 코드 `404 INVITE_INVALID`, 이미 연결 `409 ALREADY_LINKED` |
+| `GET /api/v1/children/{child_id}/members` | `200` `[{id, relation, share_home, is_me, since}]` | 연결된 어른 (보호자만). 이름은 두지 않는다 |
+| `PATCH /api/v1/children/{child_id}/members/{member_id}` | `200` | `{share_home}` 선생님에게 집에서 만든 것도 보여 주기 (보호자만) |
+| `DELETE /api/v1/children/{child_id}/members/{member_id}` | `204` | 연결 끊기. 보호자는 선생님 연결을, 선생님은 자기 연결만(`GET /children` 의 `member_id`). 보호자 연결은 여기서 못 끊는다 |
+
+**권한 표 (3단계, `app/core/authz.can_access`)**: 보기는 올린 계정 · 보호자 · 교사(학교 것, 보호자가 `share_home` 을 켜면 집 것도). 고치기 · 지우기(관절 · 방향 · 원본 지우기 · 이야기 만들기 · 제목 · 이야기 지우기 · 그만두기)는 올린 계정 · 보호자만. 볼 수 없으면 언제나 404. 교사가 탈퇴해도 학교에서 올린 그림은 아이에게 남는다 (올린 계정 칸만 비움). 탈퇴할 때 여러 이야기가 함께 쓰는 카드 음성(`card_audio/`)은 지우지 않는다
+
 ## 3. Internal API (Backend → AI, A1 담당)
 
 > **2026-09-28 갱신:** A1이 올린 AI 서버(`drawtale-ai` `runtime/`) 기준으로 analyze 형식을 맞췄다.

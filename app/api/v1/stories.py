@@ -1,7 +1,7 @@
 import uuid
 from datetime import timedelta
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, object_session
 
@@ -27,6 +27,7 @@ from app.services import forms
 from app.services.jobs import (
     MOTION_ACTION, audio_pending, cancel_job, current_joints, facing_of, read_sprite_meta, read_still_body, read_still_hands, run_story_job, short_motion, sprite_path_for,
 )
+from app.services.account import delete_story
 from app.services.storage import get_storage
 
 router = APIRouter(prefix="/stories", tags=["stories"])
@@ -70,7 +71,7 @@ def create_story(
     db: Session = Depends(get_db),
     user: User = Depends(current_user),
 ) -> StoryCreateResponse:
-    character = owned_character(db, body.character_id, user)
+    character = owned_character(db, body.character_id, user, write=True)
     if character.status != JobStatus.succeeded:
         raise AppError("CHARACTER_NOT_READY", "그림 분석이 끝난 뒤에 이야기를 만들 수 있어요.", 409)
     # 사람이 아닌 주인공은 이름이 있어야 한다 (11/5 사용자) — 이야기 AI 가 그림이 무슨 동물인지 몰라
@@ -106,6 +107,29 @@ def create_story(
     return StoryCreateResponse(story_id=story.id, job_id=job.id, status=job.status)
 
 
+@router.delete(
+    "/{story_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={404: {"model": ErrorResponse}},
+    summary="이야기 지우기 (S-13 「만든 이야기」 · 책장)",
+)
+def delete_story_endpoint(
+    story_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+) -> Response:
+    """이야기와 그 음성 · 영상 파일을 지운다. 그림(캐릭터)은 남는다 (2026-11-17 — 책장이 서버 목록이 되면서,
+    전에는 책장에서 지워도 그 기기 목록에서만 사라져 다른 기기 책장에는 그대로 있었다).
+    볼 수 있는 어른이면 지울 수 있다 (1 · 2단계는 아이마다 보호자 한 명). 교사는 자기가 만든 것만 — 다음 단계"""
+
+    story = owned_story(db, story_id, user, write=True)
+    job = db.scalar(select(Job).where(Job.story_id == story.id).order_by(Job.created_at.desc()))
+    if job is not None and job.status in (JobStatus.pending, JobStatus.running):
+        raise AppError("STORY_BUSY", "아직 만들고 있는 이야기예요.", 409)
+    delete_story(db, story)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 @router.post(
     "/{story_id}/cancel",
     status_code=status.HTTP_202_ACCEPTED,
@@ -121,7 +145,7 @@ def cancel_story(
     「작업 중」 자리를 비운다. 이미 끝난 이야기는 그대로 둔다 (2026-11-04 — 전에는 그만둬도 끝까지 돌아
     그동안 새 이야기가 BUSY 였다)."""
 
-    story = owned_story(db, story_id, user)
+    story = owned_story(db, story_id, user, write=True)
     job = db.scalar(select(Job).where(Job.story_id == story.id).order_by(Job.created_at.desc()))
     if job is not None and job.status in (JobStatus.pending, JobStatus.running):
         cancel_job(job.id)
@@ -175,7 +199,7 @@ def update_story(
     db: Session = Depends(get_db),
     user: User = Depends(current_user),
 ) -> StoryResponse:
-    story = owned_story(db, story_id, user)
+    story = owned_story(db, story_id, user, write=True)
     story.title = body.title
     db.commit()
     db.refresh(story)

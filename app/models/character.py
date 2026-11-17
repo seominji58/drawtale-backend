@@ -16,6 +16,14 @@ class Character(IdMixin, TimestampMixin, Base):
     user_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid, ForeignKey("users.id", ondelete="CASCADE"), default=None, index=True
     )
+    # 이 그림이 누구(아이)의 것인지 (보호자 · 교사 계정 1단계, 2026-11-17). 자료의 주인은 아이이고,
+    # 그 아이와 연결된 어른이 본다 (app/core/authz.py). user_id 는 「올린 계정」으로 남는다.
+    # 예전 자료는 마이그레이션이 그 계정의 기본 아이로 옮겼다. 비어 있으면 예전처럼 user_id 주인만
+    child_profile_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("child_profiles.id", ondelete="CASCADE"), default=None, index=True
+    )
+    # 어디서 만들었나: home | school. 교사가 집에서 만든 것을 볼지 정할 때 쓴다 (다음 단계). 예전 자료는 없음
+    context: Mapped[str | None] = mapped_column(String(10), default=None)
     status: Mapped[str] = mapped_column(String(20), default="pending")
     upload_blob_path: Mapped[str] = mapped_column(String(500))
     image_width: Mapped[int] = mapped_column(Integer)

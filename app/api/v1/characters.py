@@ -38,6 +38,7 @@ from app.services.jobs import (
     start_previews,
     wants_preview,
 )
+from app.services.children import child_for_upload
 from app.services.originals import delete_original, purge_expired_originals
 from app.services.storage import get_storage
 
@@ -104,6 +105,10 @@ def create_character(
         "biped",
         description="그림의 몸 구조 (GET /api/v1/forms). 없으면 사람(2족형). 화면 「누구를 그렸어요?」 (pt_docs 19)",
     ),
+    child_id: uuid.UUID | None = Form(
+        None,
+        description="이 그림을 붙일 아이 (GET /children). 없으면 계정의 기본 아이. 교사 연결로 올리면 학교에서 만든 것으로 (계약 2-18)",
+    ),
     db: Session = Depends(get_db),
     user: User = Depends(current_user),
 ) -> CharacterCreateResponse:
@@ -126,6 +131,8 @@ def create_character(
     if fmt not in _ALLOWED_FORMATS:
         raise AppError("INVALID_IMAGE", "PNG 또는 JPG 이미지만 올릴 수 있어요.")
 
+    # 자료의 주인은 아이 (보호자 · 교사 계정 설계, 2026-11-17) — 연결이 없는 아이면 여기서 404
+    child_profile_id, context = child_for_upload(db, user, child_id)
     # 비회원은 교실에서 IP 를 함께 쓰므로 동시 실행은 계정이 있을 때만 막는다
     busy_key = f"analyze:{user.id}" if user else None
     rate_limit.claim(busy_key)
@@ -139,6 +146,8 @@ def create_character(
         character = Character(
             id=character_id,
             user_id=user.id if user else None,
+            child_profile_id=child_profile_id,
+            context=context,
             upload_blob_path=path,
             image_width=width,
             image_height=height,
@@ -190,7 +199,7 @@ def update_joints(
     db: Session = Depends(get_db),
     user: User = Depends(current_user),
 ) -> CharacterResponse:
-    character = owned_character(db, character_id, user)
+    character = owned_character(db, character_id, user, write=True)
     if character.status != JobStatus.succeeded:
         raise AppError("CHARACTER_NOT_READY", "그림 분석이 끝난 뒤에 관절을 수정할 수 있어요.", 409)
     # 그 캐릭터 형태의 관절이 빠짐없이 한 번씩 (형태마다 이름이 다르다 — pt_docs 19)
@@ -242,7 +251,7 @@ def turn_character(
     """S-05 「얼굴이 반대쪽이에요」 (11/4). AI 는 머리 쪽을 굵은 쪽으로 추측해 꼬리가 굵은 그림(악어)에서 틀린다 —
     그러면 목 · 어깨 · 꼬리 · 앞뒤 다리가 모두 뒤집혀 손으로 고치기 어렵다. 같은 그림을 머리 쪽만 정해 다시 분석한다.
     고친 관절 기록은 지운다(뒤집기 전 자리라 맞지 않는다). 미리보기 · 쪽 동작도 다시 만든다. 분석 Job 을 돌려준다."""
-    character = owned_character(db, character_id, user)
+    character = owned_character(db, character_id, user, write=True)
     if character.status != JobStatus.succeeded:
         raise AppError("CHARACTER_NOT_READY", "그림 분석이 끝난 뒤에 바꿀 수 있어요.", 409)
     if (forms.get(character.form).get("hero") or {}).get("facing") != "auto":
@@ -291,6 +300,6 @@ def remove_original(
     여러 번 불러도 된다.
     """
 
-    delete_original(db, owned_character(db, character_id, user))
+    delete_original(db, owned_character(db, character_id, user, write=True))
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
