@@ -54,7 +54,8 @@ def _family(client, png):
     assert code.status_code == 201
     _, school = _account()
     res = client.post(f"/api/v1/invitations/{code.json()['code']}/accept", headers=school)
-    assert res.status_code == 200 and {k: v for k, v in res.json().items() if k != "member_id"} == {"id": child, "nickname": None, "relation": "teacher"}
+    assert res.status_code == 200
+    assert {k: res.json()[k] for k in ("id", "nickname", "relation")} == {"id": child, "nickname": None, "relation": "teacher"}
     return home, school, child, home_char
 
 

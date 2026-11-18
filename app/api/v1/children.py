@@ -7,21 +7,47 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.v1.stories import story_response
+from app.core import rate_limit
 from app.core.auth import current_user
 from app.core.authz import can_access
 from app.core.errors import AppError
 from app.db.session import get_db
 from app.models import Character, ChildMember, ChildProfile, Story, User
 from app.models.child import ChildRelation, ConsentStatus, MemberStatus
-from app.schemas.child import ChildSummary, InvitationResponse, MemberResponse, MemberUpdate
+from app.schemas.child import (
+    AcceptRequest,
+    AttachRequest,
+    ChildCreate,
+    ChildSummary,
+    ChildUpdate,
+    GuardianLinkResponse,
+    InvitationInfo,
+    InvitationResponse,
+    MemberResponse,
+    MemberUpdate,
+    NumberResponse,
+)
 from app.schemas.common import ErrorResponse, JobStatus
 from app.schemas.story import StoryResponse
-from app.services.children import accept_invitation, create_invitation, end_member, guardian_of, member_of
+from app.services.children import (
+    accept_invitation,
+    attach_by_number,
+    create_child,
+    create_guardian_link,
+    create_invitation,
+    end_member,
+    guardian_link_status,
+    guardian_of,
+    has_guardian,
+    invitation_info,
+    member_of,
+    renew_number,
+)
 
 router = APIRouter(prefix="/children", tags=["children"])
 invite_router = APIRouter(prefix="/invitations", tags=["children"])
@@ -41,7 +67,74 @@ def list_children(db: Session = Depends(get_db), user: User = Depends(current_us
         )
         .order_by(ChildMember.created_at)
     ).all()
-    return [ChildSummary(id=c.id, nickname=c.nickname, relation=rel, member_id=mid) for c, rel, mid in rows]
+    return [_summary(db, user, c, rel, mid) for c, rel, mid in rows]
+
+
+def _summary(db: Session, user: User, c: ChildProfile, rel: str, mid: uuid.UUID) -> ChildSummary:
+    """아이 카드 한 장 (설계 5-1 · 5-2). 번호는 보호자에게만, 보호자 연결 상태는 선생님에게만"""
+    rows = db.execute(
+        select(Character).join(Story, Story.character_id == Character.id)
+        .where(Character.child_profile_id == c.id, Story.status == JobStatus.succeeded)
+    ).scalars().all()
+    seen = [ch for ch in rows if can_access(db, ch, user)]
+    guardian = rel == ChildRelation.guardian
+    return ChildSummary(
+        id=c.id, nickname=c.nickname, relation=rel, member_id=mid, icon=c.icon,
+        number=c.number if guardian else None,
+        guardian_status=None if guardian else guardian_link_status(db, c.id),
+        school_stories=sum(1 for ch in seen if ch.context == "school"),
+        home_stories=sum(1 for ch in seen if ch.context != "school"),
+    )
+
+
+@router.post("", response_model=ChildSummary, status_code=status.HTTP_201_CREATED,
+             responses={422: {"model": ErrorResponse}}, summary="아이 추가 (보호자 · 선생님)")
+def add_child(body: ChildCreate, db: Session = Depends(get_db), user: User = Depends(current_user)) -> ChildSummary:
+    """보호자는 본인 동의로, 선생님은 학교 확인 두 가지(학교 선정 · 서명 동의서)로 바로 쓴다 (원칙 1, 승인 대기 없음).
+    선생님이 확인하지 않으면 422 SCHOOL_CHECK_REQUIRED"""
+    m = create_child(db, user, body.as_relation, body.nickname, body.icon, body.school_selected, body.written_consent)
+    return _summary(db, user, db.get(ChildProfile, m.child_profile_id), m.relation, m.id)
+
+
+@router.patch("/{child_id}", response_model=ChildSummary, responses={404: {"model": ErrorResponse}},
+              summary="아이 별명 · 표시 바꾸기")
+def update_child(child_id: uuid.UUID, body: ChildUpdate, db: Session = Depends(get_db),
+                 user: User = Depends(current_user)) -> ChildSummary:
+    """보호자, 또는 보호자가 아직 연결되지 않은 학교 아이의 선생님"""
+    m = member_of(db, user, child_id)
+    if m is None or (m.relation != ChildRelation.guardian and has_guardian(db, child_id)):
+        raise AppError("CHILD_NOT_FOUND", "아이를 찾을 수 없어요.", 404)
+    c = db.get(ChildProfile, child_id)
+    if body.nickname is not None:
+        c.nickname = body.nickname.strip()[:20] or None
+    if body.icon is not None:
+        c.icon = body.icon
+    db.commit()
+    return _summary(db, user, c, m.relation, m.id)
+
+
+@router.post("/{child_id}/number", response_model=NumberResponse, responses={404: {"model": ErrorResponse}},
+             summary="아이 번호 새로 바꾸기 (보호자만)")
+def new_number(child_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(current_user)) -> NumberResponse:
+    return NumberResponse(number=renew_number(db, user, child_id))
+
+
+@router.post("/attach", response_model=ChildSummary, responses={404: {"model": ErrorResponse}, 409: {"model": ErrorResponse},
+             422: {"model": ErrorResponse}}, summary="선생님이 아이 번호로 붙기")
+def attach(body: AttachRequest, request: Request, db: Session = Depends(get_db), user: User = Depends(current_user)) -> ChildSummary:
+    """보호자에게 받은 번호로 그 아이에 선생님으로 붙는다. 승인 없음 — 선생님은 학교 기록만 본다 (원칙 3).
+    잘못된 번호를 여러 번 넣지 못하게 1분에 다섯 번까지 (rate_limit attach)"""
+    rate_limit.check("attach", request, user)
+    m = attach_by_number(db, user, body.number, body.school_selected, body.written_consent)
+    return _summary(db, user, db.get(ChildProfile, m.child_profile_id), m.relation, m.id)
+
+
+@router.post("/{child_id}/guardian-link", response_model=GuardianLinkResponse, status_code=status.HTTP_201_CREATED,
+             responses={404: {"model": ErrorResponse}}, summary="보호자 연결 링크 만들기 (선생님만)")
+def guardian_link(child_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(current_user)) -> GuardianLinkResponse:
+    """선생님이 알림장으로 보낼 링크의 코드. 30일 · 한 번, 새로 만들면 앞 링크는 끝 (설계 3-1)"""
+    inv = create_guardian_link(db, user, child_id)
+    return GuardianLinkResponse(code=inv.code, expires_at=inv.expires_at)
 
 
 @router.get(
@@ -146,13 +239,22 @@ def remove_member(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+@invite_router.get("/{code}", response_model=InvitationInfo, responses={404: {"model": ErrorResponse}},
+                   summary="링크 · 코드 내용 보기 (로그인 뒤)")
+def show_invitation(code: str, db: Session = Depends(get_db), user: User = Depends(current_user)) -> InvitationInfo:
+    inv = invitation_info(db, code)
+    child = db.get(ChildProfile, inv.child_profile_id)
+    return InvitationInfo(relation=inv.relation, child_nickname=child.nickname, child_icon=child.icon)
+
+
 @invite_router.post(
     "/{code}/accept",
     response_model=ChildSummary,
     responses={404: {"model": ErrorResponse}, 409: {"model": ErrorResponse}},
     summary="선생님이 연결 코드 넣기",
 )
-def accept(code: str, db: Session = Depends(get_db), user: User = Depends(current_user)) -> ChildSummary:
-    m = accept_invitation(db, user, code)
-    child = db.get(ChildProfile, m.child_profile_id)
-    return ChildSummary(id=child.id, nickname=child.nickname, relation=m.relation, member_id=m.id)
+def accept(code: str, body: AcceptRequest | None = None, db: Session = Depends(get_db),
+           user: User = Depends(current_user)) -> ChildSummary:
+    """보호자 링크면 보호자로 (merge_into 가 내 아이면 합치기), 선생님 코드면 선생님으로"""
+    m = accept_invitation(db, user, code, body.merge_into if body else None)
+    return _summary(db, user, db.get(ChildProfile, m.child_profile_id), m.relation, m.id)

@@ -250,6 +250,8 @@ class StoryResponse(BaseModel):
     action_motion: str = Field(
         default="wave", description="행동 카드의 동작 (walk · run · jump · dance · wave) — 짧은 이야기를 쪽으로 나눠 보일 때 행동 쪽 동작"
     )
+    # 어디서 만들었나 school · home (책장 🏫 · 🏠, 2026-11-18). 예전 그림은 None (집으로 본다)
+    context: str | None = None
     created_at: datetime
     updated_at: datetime
 

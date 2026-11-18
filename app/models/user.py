@@ -31,6 +31,9 @@ class User(IdMixin, TimestampMixin, Base):
     guardian_pin_locked_until: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), default=None
     )
+    # 어떻게 쓰나 (가입 직후 첫 질문, 2026-11-18): home(보호자) · school(교사) · both(둘 다). 처음 화면 · 설정 메뉴를
+    # 고르는 데만 쓴다 — 권한은 언제나 아이와의 연결(child_members)로 정해진다. 묻기 전 · 예전 계정은 비어 있다
+    use_mode: Mapped[str | None] = mapped_column(String(10), default=None)
     # 보호자 소개 카드를 본 때 — 다른 기기에서 다시 뜨지 않게
     onboarded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
     # 보호자 나이 확인 (본인인증, 2026-11-09). 확인한 때 · 방법 이름 · 포트원 인증 건 번호만 남긴다 , 

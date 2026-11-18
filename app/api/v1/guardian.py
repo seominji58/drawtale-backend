@@ -19,6 +19,7 @@ from app.core.errors import AppError
 from app.db.session import get_db
 from app.models import AuthToken, User
 from app.models.mixins import utcnow
+from app.schemas.child import UseModeUpdate
 from app.schemas.common import ErrorResponse
 from app.schemas.guardian import (
     GuardianPinCheckRequest,
@@ -135,4 +136,18 @@ def onboarded(db: Session = Depends(get_db), token: AuthToken = Depends(current_
     if user.onboarded_at is None:
         user.onboarded_at = utcnow()
         db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.put(
+    "/use-mode",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={401: {"model": ErrorResponse}},
+    summary="어떻게 쓰나 (home · school · both) — 가입 직후 첫 질문 · 설정",
+)
+def use_mode(body: UseModeUpdate, db: Session = Depends(get_db), token: AuthToken = Depends(current_token)) -> Response:
+    """처음 화면 · 설정 메뉴를 고르는 데만 쓴다. 권한은 아이와의 연결로 정해진다 (설계 「보호자-교사-계정」 4-1)"""
+    user = _user(db, token)
+    user.use_mode = body.use_mode
+    db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

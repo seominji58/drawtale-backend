@@ -637,6 +637,25 @@ S-11 「다 했어요」의 「책 제목」 · S-12 책장 · S-13 제목 바�
 
 **권한 표 (3단계, `app/core/authz.can_access`)**: 보기는 올린 계정 · 보호자 · 교사(학교 것, 보호자가 `share_home` 을 켜면 집 것도). 고치기 · 지우기(관절 · 방향 · 원본 지우기 · 이야기 만들기 · 제목 · 이야기 지우기 · 그만두기)는 올린 계정 · 보호자만. 볼 수 없으면 언제나 404. 교사가 탈퇴해도 학교에서 올린 그림은 아이에게 남는다 (올린 계정 칸만 비움). 탈퇴할 때 여러 이야기가 함께 쓰는 카드 음성(`card_audio/`)은 지우지 않는다
 
+### 2-19. 보호자 · 교사 계정 다시 설계 (2026-11-18, 승인 기다림 없는 4원칙)
+
+원칙: ① 그곳의 동의로 바로 만든다 ② 보호자 쪽으로는 늘 열린다 ③ 교사 쪽으로는 보호자가 열 때만 (`share_home`) ④ 같은 아이는 한 책장으로 합친다.
+마이그레이션 `a8b9c0d1e2f4`: `users.use_mode`, `child_profiles.number`(8자리, unique) · `icon`, `guardian_consents`(method `guardian_self` · `school_written`). 있던 아이마다 번호를 채우고 보호자 연결마다 `guardian_self` 동의를 남긴다.
+
+| 요청 | 응답 | 설명 |
+|---|---|---|
+| `PUT /api/v1/me/use-mode` | `200` | `{use_mode: home \| school \| both}`. 첫 화면 질문의 답. `GET /auth/me` 의 `use_mode` (안 골랐으면 `null`) |
+| `POST /api/v1/children` | `201` 아이 요약 | `{as_relation: guardian \| teacher, nickname?, icon?, school_selected?, written_consent?}`. 교사는 두 확인(학교가 골랐음 · 서명 동의서 받음)이 모두 `true` 여야 하고, 아니면 `422 SCHOOL_CHECK_REQUIRED` |
+| `PATCH /api/v1/children/{id}` | `200` | `{nickname?, icon?}`. 보호자, 또는 보호자가 아직 없을 때의 교사 |
+| `POST /api/v1/children/{id}/number` | `200` `{number}` | 아이 번호 새로 받기 (보호자만). 옛 번호는 더 안 붙는다 |
+| `POST /api/v1/children/attach` | `200` 아이 요약 | `{number, school_selected, written_consent}`. 교사가 보호자에게 받은 번호로 붙는다. 대소문자 · `#` · `-` 무시. 없으면 `404 NUMBER_INVALID`, 이미 연결 `409 ALREADY_LINKED`. 분당 5번 |
+| `POST /api/v1/children/{id}/guardian-link` | `201` `{code, expires_at}` | 보호자 연결 링크 (교사만). 10자리 · 30일 · 한 번. 새로 받으면 안 쓴 옛 링크는 끝난다. 화면은 `/join/{code}` 주소로 보낸다 |
+| `GET /api/v1/invitations/{code}` | `200` `{relation, nickname, icon}` | 코드가 무엇인지 (받기 전 보여 주기용). 잘못 · 만료 `404 INVITE_INVALID` |
+| `POST /api/v1/invitations/{code}/accept` | `200` | 본문(선택) `{merge_into}`: 보호자 링크를 받을 때 내 아이와 합칠 아이 id. 합치면 그림 · 연결 · 동의가 그 아이로 옮겨지고 원래 아이는 사라진다. 내가 보호자인 아이만 (`404`) |
+
+**아이 요약** (`GET /children` 도 같음): `{id, nickname, icon, relation, member_id, number, guardian_status, school_stories, home_stories}`. `number` 는 보호자에게만, `guardian_status`(`linked` · `invited` · `none`)는 교사에게만 준다. 이야기 수는 내가 볼 수 있는 것만 센다.
+**이야기 응답**에 `context`(`school` · `home`)가 붙는다. 책장은 학교 것에 🏫 를 단다.
+
 ## 3. Internal API (Backend → AI, A1 담당)
 
 > **2026-09-28 갱신:** A1이 올린 AI 서버(`drawtale-ai` `runtime/`) 기준으로 analyze 형식을 맞췄다.

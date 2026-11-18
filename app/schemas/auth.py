@@ -69,3 +69,5 @@ class MeResponse(BaseModel):
     # 보호자 나이 확인을 했는지 (2026-11-09). 본인인증을 요구하지 않는 환경이면 늘 true.
     # false 면 프론트가 다른 화면보다 먼저 본인인증을 받는다 (예전에 가입한 계정)
     age_verified: bool = True
+    # 어떻게 쓰나 home · school · both (가입 직후 첫 질문, 2026-11-18). 묻기 전이면 None
+    use_mode: str | None = None

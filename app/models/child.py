@@ -48,7 +48,12 @@ class ChildProfile(IdMixin, TimestampMixin, Base):
     consent_status: Mapped[str] = mapped_column(
         String(10), default=ConsentStatus.active, server_default=ConsentStatus.active
     )
-    # 이 프로필을 만든 계정 (만든 사람과 동의한 사람이 다를 수 있다 — guardian_consents 는 다음 단계)
+    # 아이 번호 (#K7M2-Q9 처럼, 하이픈 없이 8자리 저장). 보호자가 선생님께 알려 주면 선생님이 이 아이에 붙는다
+    # (설계 3-2 「보호자가 먼저」). 보호자만 본다. 보호자가 새로 바꿀 수 있다
+    number: Mapped[str | None] = mapped_column(String(12), default=None, unique=True)
+    # 아이가 고른 표시 (동물 · 색) — 글자를 못 읽는 아이가 「오늘은 누구예요?」에서 자기를 찾는다. 사진은 쓰지 않는다
+    icon: Mapped[str | None] = mapped_column(String(20), default=None)
+    # 이 프로필을 만든 계정 (만든 사람과 동의한 사람이 다를 수 있다 — guardian_consents)
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         Uuid, ForeignKey("users.id", ondelete="SET NULL"), default=None
     )
@@ -95,3 +100,29 @@ class ChildInvitation(IdMixin, TimestampMixin, Base):
     used_by: Mapped[uuid.UUID | None] = mapped_column(
         Uuid, ForeignKey("users.id", ondelete="SET NULL"), default=None
     )
+
+
+class ConsentMethod:
+    guardian_self = "guardian_self"     # 보호자가 직접 가입 · 동의 (본인인증)
+    school_written = "school_written"   # 학교가 받은 서명 동의서 (시행령 제17조의2 서면 방법), 교사가 확인 표시
+
+
+class GuardianConsent(IdMixin, TimestampMixin, Base):
+    """이 아이의 개인정보 처리 동의를 어떻게 확인했는지 (설계 「보호자-교사-계정」 7장, 2026-11-18).
+
+    원칙 1 「만들기는 그 자리의 동의로 바로」: 집은 보호자 본인, 학교는 학교가 받은 서명 동의서.
+    동의서 원본은 학교가 보관하고, 우리는 누가 · 언제 · 어떤 방법으로 확인했다고 표시했는지만 남긴다 (신원 정보 없음)."""
+
+    __tablename__ = "guardian_consents"
+
+    child_profile_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("child_profiles.id", ondelete="CASCADE"), index=True
+    )
+    method: Mapped[str] = mapped_column(String(20))
+    # 확인한 계정 (보호자 본인 · 확인 표시를 한 교사)
+    confirmed_by: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="SET NULL"), default=None
+    )
+    # 학교 이용일 때 「학교가 학습지원 소프트웨어로 선정함」 확인 (2026-03 시행 초 · 중등교육법)
+    school_selected: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    withdrawn_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)

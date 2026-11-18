@@ -19,7 +19,7 @@ from app.core.errors import AppError
 from app.models import User
 
 WINDOW_SECONDS = 60
-PER_MINUTE = {"analyze": 5, "story": 3, "voice": 3, "login": 5}
+PER_MINUTE = {"analyze": 5, "story": 3, "voice": 3, "login": 5, "attach": 5}
 # 비회원은 사람을 알 수 없어 IP 로 센다. 교실에서 함께 쓰므로 그만큼 넉넉히 둔다
 GUEST_FACTOR = 4
 BUSY_RETRY_SECONDS = 5

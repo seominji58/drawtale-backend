@@ -189,6 +189,7 @@ def me(user: User = Depends(current_user)) -> MeResponse:
         guardian_pin_set=user.guardian_pin_hash is not None,
         onboarded=user.onboarded_at is not None,
         age_verified=user.age_verified_at is not None or not get_settings().age_check_required,
+        use_mode=user.use_mode,
     )
 
 

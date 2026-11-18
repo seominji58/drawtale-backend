@@ -252,6 +252,7 @@ def story_response(story: Story) -> StoryResponse:
         still_body=read_still_body(storage, story.still_blob_path),
         hero_form=hero_form,
         hero_facing=hero_facing,
+        context=character.context if character else None,
         sprite_url=storage.url(sprite_path_for(clip)) if meta else None,
         sprite_frames=meta["frames"] if meta else None,
         sprite_box=meta["box"] if meta else None,

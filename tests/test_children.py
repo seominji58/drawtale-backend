@@ -134,7 +134,8 @@ def test_list_children_shows_linked_children_only(client, png_bytes):
     assert client.get("/api/v1/children", headers=h).json() == []      # 그림을 올리기 전에는 아이가 없다
     child = _child_of(_upload(client, png_bytes, h))
     res = client.get("/api/v1/children", headers=h).json()
-    assert res == [{"id": str(child), "nickname": None, "relation": "guardian", "member_id": res[0]["member_id"]}]
+    assert [{k: r[k] for k in ("id", "nickname", "relation")} for r in res] == [{"id": str(child), "nickname": None, "relation": "guardian"}]
+    assert res[0]["number"] and res[0]["guardian_status"] is None   # 보호자에게는 아이 번호
     assert client.get("/api/v1/children", headers=_account()[1]).json() == []
 
 
