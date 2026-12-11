@@ -152,3 +152,12 @@ PR 은 테스트 · 빌드만 하고 올리지 않는다. 받는 쪽은 VM 의 `
 | 비밀값을 VM 에 넣는 방법 | 지금은 손으로 `nano`. Azure 쪽 설정값으로 옮길지 |
 | 로그를 모을지 | 지금은 `docker compose logs`. 컨테이너를 지우면 사라진다 |
 | 백업 | DB 는 같은 VM 디스크에만 있다. 그림 · 영상 파일은 없다 |
+
+## 형태 관절 모델 (2026-12-11)
+
+사람 아닌 형태(네 발 · 날개 · 지느러미 · 사슬 · 여러 다리)의 관절을 규칙 대신 학습한 모델로 찾는다 (drawtale-ai `runtime/ai_server/form_model.py`).
+
+- 스위치는 `docker-compose.prod.yml` 의 ai 환경 변수 `FORM_MODEL_<형태>` · `FORM_UPRIGHT_QUADRUPED`. 줄을 지우면 그 형태는 규칙으로 돌아간다
+- 모델 파일은 저장소에 없다. VM 의 `~/drawtale/models/` 에 `<이름>.onnx` 와 `<이름>.joints.json`(방향 모델은 `.upright.json`)을 손으로 둔다. 만든 곳은 creature-pose 저장소의 `tools/export_onnx.py`
+- 파일이 없거나 모델의 점수가 낮은 그림은 규칙으로 돌아가므로 서버는 끊기지 않는다. 분석 응답의 `pose_source` 가 `model:<이름>` 인지 `rule` 인지로 확인한다
+- **compose 의 ai 설정을 바꾼 뒤에는 VM 에서 `sudo docker compose -f docker-compose.prod.yml up -d ai` 를 한 번 돌린다** (백엔드 배포는 db · backend 만 다시 띄운다)
