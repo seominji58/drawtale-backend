@@ -78,7 +78,8 @@ services:
       FORM_MODEL_DIR: /app/form_models
       FORM_MODEL_QUADRUPED: quadruped_v5
       FORM_UPRIGHT_QUADRUPED: quadruped_upright_v1
-      FORM_MODEL_WINGED: winged_w1
+      # 날개형 w4s1 = 합성 + 사람이 찍은 정답 155장 (2026-12-11, 그 전은 winged_w1. 점수는 creature-pose README 12/11)
+      FORM_MODEL_WINGED: winged_w4s1
       FORM_MODEL_FINNED: finned_f1
       FORM_MODEL_CHAIN: chain_c1
       FORM_MODEL_RADIAL: radial_r3s1
