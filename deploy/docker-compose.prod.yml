@@ -85,6 +85,8 @@ services:
       FORM_MODEL_RADIAL: radial_r3s1
       # 여러 다리형은 찾은 다리만큼만: 겹친 다리 끝을 합치고 놓친 다리는 규칙으로 채운다 (drawtale-ai radial.py, 2026-12-11)
       FORM_MODEL_RADIAL_TRACE: merge
+      # 모델의 답을 규칙으로 다듬기 (drawtale-ai form_fix.py, 2026-12-11): 눈으로 머리 쪽 · 어른이 정한 머리 쪽 · 여러 다리형 몸통
+      FORM_FIX: eyes,facing,bodymodel
     # 분석 세션(원본 · 마스크 · 관절)을 볼륨에 둔다. 컨테이너 안에 두면 AI 를 배포할 때마다 지워져,
     # 그 전에 올린 그림은 동작 렌더가 전부 실패했다 (2026-11-03). 세션은 AI 가 하루 뒤 지운다
     volumes:
