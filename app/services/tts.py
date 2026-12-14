@@ -317,6 +317,17 @@ def voice_provider(kind: str = "guardian") -> str:
     return "qwen" if chosen == "qwen" else "elevenlabs"
 
 
+def voice_engine(kind: str = "guardian") -> str:
+    """자체 음성 서버가 돌리는 모델 — 동의 화면이 「어떤 기술로 만드나」를 이것으로 보여 준다 (2026-12-14).
+
+    "gpt-sovits": 녹음이 자체 서버로 가고(QWEN) 그 서버가 GPT-SoVITS 일 때. 그 밖에는 "" (ElevenLabs 이거나 Qwen3-TTS).
+    """
+
+    if voice_provider(kind) != "qwen":
+        return ""
+    return "gpt-sovits" if get_settings().qwen_tts_engine.strip().lower() == "gpt-sovits" else ""
+
+
 def voice_cloning_ready(kind: str = "guardian") -> bool:
     """녹음 목소리를 받을 수 있는지.
 

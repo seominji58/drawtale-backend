@@ -575,6 +575,7 @@ S-11 「다 했어요」의 「책 제목」 · S-12 책장 · S-13 제목 바�
 요금제마다 만들 수 있는 목소리 개수가 정해져 있다 — 가족마다 하나씩 쓰므로 배포 전에 확인한다.
 
 **아이 목소리 `/api/v1/me/child-voice`** (2026-11-09, 교수님 지시 · 시연용): 위와 같은 모양(`GET` · `POST` · `DELETE`). `POST` 의 동의는 `agree_collect` · `agree_transfer` · `guardian_consent`(법정대리인으로서 아이 녹음에 동의) — `own_voice` 대신. 녹음은 30초부터(프론트), 저장하지 않고 ElevenLabs 로 넘긴다. 표 `guardian_voices.kind`(`guardian` · `child`, 계정마다 종류별 하나, migration `d9e0f1a2b3c4`).
+**`GET` 응답의 `provider` · `engine`** (11/10 · 12/14): `provider` 는 새로 등록하면 녹음을 보내는 곳(`elevenlabs` | `qwen` 자체 음성 서버, `GUARDIAN_VOICE_PROVIDER` · `CHILD_VOICE_PROVIDER`). `engine` 은 그 자체 서버가 돌리는 모델로, `QWEN_TTS_ENGINE=gpt-sovits` 이고 `provider` 가 `qwen` 일 때만 `"gpt-sovits"`, 그 밖에는 `""`. 프론트 동의 화면이 받는 곳 문구는 `provider`, 「어떤 기술로 만드나요」(GPT-SoVITS 안내)는 `engine` 을 따른다. 동의 판 이름 끝에 `-md`(자체 서버) · `-gs`(GPT-SoVITS)가 붙는다.
 이야기 요청(2-5) `narrator: "child"` 면 아이 목소리로 읽고(없으면 기본), 응답 `narrator` 도 `child`. 탈퇴하면 두 목소리 모두 지운다.
 **주의**: ElevenLabs 개인정보 정책은 만 18세 미만 음성 데이터를 받지 않는다. 엔진은 나중에 공개 모델(우리 서버)로 바꾸고, 그 전까지 시연 · 시험은 어른이 한다 (팀 결정). 바꿀 곳은 `app/services/tts.py` `add_voice` · 아이 목소리 합성 경로.
 

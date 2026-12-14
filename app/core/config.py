@@ -83,6 +83,9 @@ class Settings(BaseSettings):
     child_voice_provider: str = ""
     # drawtale-tts 주소 (modal deploy 가 알려 준 주소) 와 Bearer 토큰. 토큰은 여기에만 둔다
     qwen_tts_url: str = ""
+    # 그 자체 서버가 돌리는 모델 (2026-12-14): "" (Qwen3-TTS, drawtale-tts) | "gpt-sovits" (GPT-SoVITS v2Pro, API 는 같다).
+    #   읽는 방식은 같고, 동의 화면이 「어떤 기술로 만드나」를 이 값으로 보여 준다 (GET /me/voice 의 engine)
+    qwen_tts_engine: str = ""
     qwen_tts_token: str = ""
     # Modal 은 쉬던 GPU 를 켜는 데(콜드 스타트) 1~2분 걸릴 수 있다
     qwen_tts_timeout_seconds: float = 180

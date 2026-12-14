@@ -58,6 +58,7 @@ def _response(row: GuardianVoice | None, kind: str = GUARDIAN) -> GuardianVoiceR
         registered=active,
         available=tts.voice_cloning_ready(kind),
         provider=tts.voice_provider(kind),
+        engine=tts.voice_engine(kind),
         consent_version=row.consent_version if active else None,
         consented_at=row.consented_at if active else None,
     )
